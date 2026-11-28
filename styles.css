@@ -180,3 +180,51 @@
   background: #fb7185;
   color: #ffffff;
 }
+
+#clockwise-home-banner {
+  margin: 24px auto;
+  max-width: 640px;
+  background: linear-gradient(135deg, #f5f0ff 0%, #fff1f2 100%);
+  border: 1.5px solid #e9d5ff;
+  border-radius: 20px;
+  padding: 28px 24px;
+  text-align: center;
+  font-family: "Roboto", "Arial", sans-serif;
+  color: #2d2a32;
+  box-shadow: 0 12px 32px rgba(109, 89, 122, 0.12);
+}
+
+.clockwise-banner-badge {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  background: #ffe4e6;
+  color: #be123c;
+  margin-bottom: 10px;
+}
+
+.clockwise-banner-title {
+  margin: 0 0 8px;
+  font-size: 20px;
+  font-weight: 700;
+  color: #2d2a32;
+}
+
+.clockwise-banner-desc {
+  margin: 0 0 18px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #6e6878;
+}
+
+.clockwise-banner-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+

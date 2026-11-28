@@ -164,6 +164,7 @@
 
     hiddenCount = nextHiddenCount;
     updatePill();
+    syncHomeBanner();
   }
 
   function scheduleFilter(immediate = false) {
@@ -187,11 +188,73 @@
     );
   }
 
+  function isHomePage() {
+    return location.pathname === '/';
+  }
+
   function isWatchPage() {
     return (
       location.pathname === '/watch' ||
       location.pathname.startsWith('/shorts/')
     );
+  }
+
+  function removeHomeBanner() {
+    const existing = document.getElementById('clockwise-home-banner');
+    if (existing) existing.remove();
+  }
+
+  function syncHomeBanner() {
+    if (
+      !currentState ||
+      !currentState.enabled ||
+      currentState.status !== 'expired' ||
+      !isHomePage()
+    ) {
+      removeHomeBanner();
+      return;
+    }
+
+    const host =
+      document.querySelector('ytd-browse[page-subtype="home"] ytd-rich-grid-renderer') ||
+      document.querySelector('ytd-browse[page-subtype="home"] #primary') ||
+      document.querySelector('ytd-rich-grid-renderer');
+    if (!host) return;
+
+    let banner = document.getElementById('clockwise-home-banner');
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = 'clockwise-home-banner';
+      banner.innerHTML = `
+        <div class="clockwise-banner-badge">Time's Up</div>
+        <h2 class="clockwise-banner-title">Your YouTube feed is paused</h2>
+        <p class="clockwise-banner-desc">
+          Your Clockwise timer reached 00:00, so videos on your homepage are hidden. Add more time or reset your timer to bring your feed back.
+        </p>
+        <div class="clockwise-banner-actions">
+          <button class="clockwise-overlay-btn clockwise-overlay-btn--primary" data-banner-action="add5">+5 min</button>
+          <button class="clockwise-overlay-btn" data-banner-action="reset">Reset Timer</button>
+        </div>
+      `;
+
+      banner
+        .querySelector('[data-banner-action="add5"]')
+        .addEventListener('click', async () => {
+          overlayDismissedForUrl = null;
+          await sendCommand('ADD_TIME', { minutes: 5 });
+        });
+
+      banner
+        .querySelector('[data-banner-action="reset"]')
+        .addEventListener('click', async () => {
+          overlayDismissedForUrl = null;
+          await sendCommand('RESET_TIMER');
+        });
+    }
+
+    if (banner.parentElement !== host) {
+      host.prepend(banner);
+    }
   }
 
   function removeOverlay() {
@@ -394,6 +457,7 @@
     currentState = nextState;
 
     updatePill();
+    syncHomeBanner();
     enforceWatchGuard();
 
     const now = Date.now();
@@ -418,6 +482,7 @@
     window.addEventListener('yt-navigate-finish', () => {
       overlayDismissedForUrl = null;
       scheduleFilter(true);
+      syncHomeBanner();
       enforceWatchGuard();
     });
 

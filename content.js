@@ -25,6 +25,23 @@
   let lastFilterAt = 0;
   let filterScheduled = false;
   let overlayDismissedForUrl = null;
+  let heartbeatIntervalId = null;
+  let domObserver = null;
+
+  function isContextValid() {
+    return Boolean(typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.id);
+  }
+
+  function teardownOnInvalidContext() {
+    if (heartbeatIntervalId) {
+      clearInterval(heartbeatIntervalId);
+      heartbeatIntervalId = null;
+    }
+    if (domObserver) {
+      domObserver.disconnect();
+      domObserver = null;
+    }
+  }
 
   function formatTime(totalSeconds) {
     const safe = Math.max(0, Math.floor(totalSeconds || 0));
@@ -39,17 +56,27 @@
   }
 
   function sendCommand(type, payload = {}) {
+    if (!isContextValid()) {
+      teardownOnInvalidContext();
+      return Promise.resolve(null);
+    }
+
     return new Promise((resolve) => {
-      chrome.runtime.sendMessage({ type, ...payload }, (response) => {
-        if (chrome.runtime.lastError) {
-          resolve(null);
-          return;
-        }
-        if (response?.ok && response.state) {
-          currentState = response.state;
-        }
-        resolve(response?.state || null);
-      });
+      try {
+        chrome.runtime.sendMessage({ type, ...payload }, (response) => {
+          if (!isContextValid() || chrome.runtime.lastError) {
+            resolve(null);
+            return;
+          }
+          if (response?.ok && response.state) {
+            currentState = response.state;
+          }
+          resolve(response?.state || null);
+        });
+      } catch {
+        teardownOnInvalidContext();
+        resolve(null);
+      }
     });
   }
 
@@ -215,11 +242,7 @@
       return;
     }
 
-    const host =
-      document.querySelector('ytd-browse[page-subtype="home"] ytd-rich-grid-renderer') ||
-      document.querySelector('ytd-browse[page-subtype="home"] #primary') ||
-      document.querySelector('ytd-rich-grid-renderer');
-    if (!host) return;
+    if (!document.body) return;
 
     let banner = document.getElementById('clockwise-home-banner');
     if (!banner) {
@@ -252,8 +275,8 @@
         });
     }
 
-    if (banner.parentElement !== host) {
-      host.prepend(banner);
+    if (banner.parentElement !== document.body) {
+      document.body.appendChild(banner);
     }
   }
 
@@ -471,15 +494,23 @@
   }
 
   function setupObservers() {
-    const observer = new MutationObserver(() => {
+    domObserver = new MutationObserver(() => {
+      if (!isContextValid()) {
+        teardownOnInvalidContext();
+        return;
+      }
       scheduleFilter(false);
     });
-    observer.observe(document.body, {
+    domObserver.observe(document.body, {
       childList: true,
       subtree: true
     });
 
     window.addEventListener('yt-navigate-finish', () => {
+      if (!isContextValid()) {
+        teardownOnInvalidContext();
+        return;
+      }
       overlayDismissedForUrl = null;
       scheduleFilter(true);
       syncHomeBanner();
@@ -489,6 +520,7 @@
     document.addEventListener(
       'play',
       (event) => {
+        if (!isContextValid()) return;
         if (event.target instanceof HTMLVideoElement) {
           enforceWatchGuard();
         }
@@ -496,7 +528,11 @@
       true
     );
 
-    setInterval(async () => {
+    heartbeatIntervalId = setInterval(async () => {
+      if (!isContextValid()) {
+        teardownOnInvalidContext();
+        return;
+      }
       if (!currentState || !currentState.enabled) return;
       if (
         currentState.status === 'running' &&
@@ -511,13 +547,16 @@
     }, 1000);
   }
 
-  chrome.storage.onChanged.addListener((changes, areaName) => {
-    if (areaName !== 'local' || !changes[STORAGE_KEY]) return;
-    const nextState = changes[STORAGE_KEY].newValue;
-    if (nextState) {
-      handleStateUpdate(nextState, false);
-    }
-  });
+  if (isContextValid()) {
+    chrome.storage.onChanged.addListener((changes, areaName) => {
+      if (!isContextValid()) return;
+      if (areaName !== 'local' || !changes[STORAGE_KEY]) return;
+      const nextState = changes[STORAGE_KEY].newValue;
+      if (nextState) {
+        handleStateUpdate(nextState, false);
+      }
+    });
+  }
 
   async function init() {
     const state = await sendCommand('GET_STATE');

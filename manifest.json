@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Clockwise YouTube",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Set a watch timer for YouTube and filter your feed to only show videos that fit within your remaining time.",
   "permissions": ["storage", "alarms"],
   "icons": {

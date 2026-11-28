@@ -108,7 +108,7 @@
   }
 
   function isFilteringActive(state) {
-    if (!state || !state.settings?.filterFeed) return false;
+    if (!state || !state.enabled || !state.settings?.filterFeed) return false;
     return state.status === 'running' || state.status === 'paused' || state.status === 'expired';
   }
 
@@ -255,7 +255,10 @@
   }
 
   function enforceWatchGuard() {
-    if (!currentState) return;
+    if (!currentState || !currentState.enabled) {
+      removeOverlay();
+      return;
+    }
 
     if (!isWatchPage()) {
       removeOverlay();
@@ -343,8 +346,17 @@
     return pill;
   }
 
+  function removePill() {
+    const pill = document.getElementById('clockwise-pill');
+    if (pill) pill.remove();
+  }
+
   function updatePill() {
     if (!currentState || !document.body) return;
+    if (!currentState.enabled) {
+      removePill();
+      return;
+    }
     const pill = ensurePill();
     pill.dataset.status = currentState.status;
 
@@ -420,7 +432,7 @@
     );
 
     setInterval(async () => {
-      if (!currentState) return;
+      if (!currentState || !currentState.enabled) return;
       if (
         currentState.status === 'running' &&
         currentState.settings?.countOnlyWhilePlaying

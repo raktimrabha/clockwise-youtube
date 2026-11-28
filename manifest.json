@@ -4,12 +4,22 @@
   "version": "1.0.0",
   "description": "Set a watch timer for YouTube and filter your feed to only show videos that fit within your remaining time.",
   "permissions": ["storage", "alarms"],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
   "background": {
     "service_worker": "background.js"
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Clockwise YouTube"
+    "default_title": "Clockwise YouTube",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
   },
   "content_scripts": [
     {

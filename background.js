@@ -2,6 +2,7 @@ const STORAGE_KEY = 'clockwiseState';
 const EXPIRE_ALARM_NAME = 'clockwise-expire';
 
 const DEFAULT_STATE = {
+  enabled: true,
   status: 'idle', // 'idle' | 'running' | 'paused' | 'expired'
   totalSeconds: 30 * 60,
   remainingSeconds: 30 * 60,
@@ -40,6 +41,7 @@ async function saveState(state) {
 function syncExpireAlarm(state) {
   chrome.alarms.clear(EXPIRE_ALARM_NAME);
   if (
+    state.enabled &&
     state.status === 'running' &&
     !state.settings.countOnlyWhilePlaying &&
     state.remainingSeconds > 0
@@ -52,6 +54,7 @@ function syncExpireAlarm(state) {
 
 function reconcileElapsed(state, now = Date.now()) {
   if (
+    !state.enabled ||
     state.status !== 'running' ||
     state.settings.countOnlyWhilePlaying ||
     !state.lastTickAt
@@ -84,7 +87,7 @@ function ensureTickLoop(state) {
     tickInterval = null;
   }
 
-  if (state.status === 'running' && !state.settings.countOnlyWhilePlaying) {
+  if (state.enabled && state.status === 'running' && !state.settings.countOnlyWhilePlaying) {
     tickInterval = setInterval(async () => {
       const current = await getState();
       const updated = reconcileElapsed(current);
@@ -139,6 +142,17 @@ async function handleMessage(message) {
       }
       ensureTickLoop(state);
       return state;
+    }
+
+    case 'SET_ENABLED': {
+      const enabled = Boolean(message.enabled);
+      state = {
+        ...state,
+        enabled,
+        status: !enabled && state.status === 'running' ? 'paused' : state.status,
+        lastTickAt: !enabled ? null : state.lastTickAt
+      };
+      break;
     }
 
     case 'SET_DURATION': {
@@ -237,7 +251,7 @@ async function handleMessage(message) {
     }
 
     case 'HEARTBEAT_PLAYING': {
-      if (state.status === 'running' && state.settings.countOnlyWhilePlaying) {
+      if (state.enabled && state.status === 'running' && state.settings.countOnlyWhilePlaying) {
         const nextRemaining = Math.max(0, state.remainingSeconds - 1);
         state = {
           ...state,

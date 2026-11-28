@@ -1,5 +1,7 @@
 const STORAGE_KEY = 'clockwiseState';
 
+const appEl = document.getElementById('app');
+const enabledToggle = document.getElementById('enabledToggle');
 const timeDisplay = document.getElementById('timeDisplay');
 const statusBadge = document.getElementById('statusBadge');
 const progressBar = document.getElementById('progressBar');
@@ -46,6 +48,10 @@ function render(state) {
   if (!state) return;
   currentState = state;
 
+  const isEnabled = state.enabled !== false;
+  enabledToggle.checked = isEnabled;
+  appEl.classList.toggle('is-disabled', !isEnabled);
+
   timeDisplay.textContent = formatTime(state.remainingSeconds);
 
   const pct =
@@ -54,19 +60,25 @@ function render(state) {
       : 0;
   progressBar.style.width = `${pct}%`;
 
-  statusBadge.dataset.status = state.status;
-  if (state.status === 'running') {
-    statusBadge.textContent = 'Running';
-    primaryBtn.textContent = 'Pause';
-  } else if (state.status === 'paused') {
-    statusBadge.textContent = 'Paused';
-    primaryBtn.textContent = 'Resume';
-  } else if (state.status === 'expired') {
-    statusBadge.textContent = "Time's Up";
-    primaryBtn.textContent = 'Restart';
+  if (!isEnabled) {
+    statusBadge.dataset.status = 'off';
+    statusBadge.textContent = 'Off';
+    primaryBtn.textContent = state.status === 'paused' ? 'Resume' : 'Start';
   } else {
-    statusBadge.textContent = 'Ready';
-    primaryBtn.textContent = 'Start';
+    statusBadge.dataset.status = state.status;
+    if (state.status === 'running') {
+      statusBadge.textContent = 'Running';
+      primaryBtn.textContent = 'Pause';
+    } else if (state.status === 'paused') {
+      statusBadge.textContent = 'Paused';
+      primaryBtn.textContent = 'Resume';
+    } else if (state.status === 'expired') {
+      statusBadge.textContent = "Time's Up";
+      primaryBtn.textContent = 'Restart';
+    } else {
+      statusBadge.textContent = 'Ready';
+      primaryBtn.textContent = 'Start';
+    }
   }
 
   const totalMins = Math.round(state.totalSeconds / 60);
@@ -79,6 +91,10 @@ function render(state) {
     input.checked = Boolean(state.settings?.[key]);
   }
 }
+
+enabledToggle.addEventListener('change', () => {
+  sendCommand('SET_ENABLED', { enabled: enabledToggle.checked });
+});
 
 primaryBtn.addEventListener('click', () => {
   if (!currentState) return;

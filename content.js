@@ -1,16 +1,458 @@
-let bobRossImages = [
-    "https://images.seattletimes.com/wp-content/uploads/2019/07/ross1_0723.jpg",
-    "https://bit.ly/3Ck6DTU",
-    "https://bit.ly/3ozQCVk",
-    "https://bit.ly/3omYDN6",
-    "https://bit.ly/3osrfoi",
-    "https://bit.ly/3qCPjax",
-    "https://bit.ly/3CkRXE6",
-];
+(() => {
+  const STORAGE_KEY = 'clockwiseState';
 
-const imgs = document.getElementsByTagName("img");
+  const VIDEO_CARD_SELECTORS = [
+    'ytd-rich-item-renderer',
+    'ytd-video-renderer',
+    'ytd-grid-video-renderer',
+    'ytd-compact-video-renderer',
+    'ytd-playlist-video-renderer',
+    'yt-lockup-view-model',
+    'ytd-reel-item-renderer',
+    'ytm-shorts-lockup-view-model'
+  ];
 
-for (image of imgs) {
-    const index = Math.floor(Math.random() * bobRossImages.length);
-    image.src = bobRossImages[index];
-}
+  const DURATION_SELECTORS = [
+    'ytd-thumbnail-overlay-time-status-renderer #text',
+    'ytd-thumbnail-overlay-time-status-renderer span.ytd-thumbnail-overlay-time-status-renderer',
+    'badge-shape .badge-shape-wiz__text',
+    '.yt-badge-shape__text',
+    'span.ytd-thumbnail-overlay-time-status-renderer'
+  ];
+
+  let currentState = null;
+  let hiddenCount = 0;
+  let lastFilterAt = 0;
+  let filterScheduled = false;
+  let overlayDismissedForUrl = null;
+
+  function formatTime(totalSeconds) {
+    const safe = Math.max(0, Math.floor(totalSeconds || 0));
+    const hrs = Math.floor(safe / 3600);
+    const mins = Math.floor((safe % 3600) / 60);
+    const secs = safe % 60;
+    const pad = (n) => String(n).padStart(2, '0');
+    if (hrs > 0) {
+      return `${hrs}:${pad(mins)}:${pad(secs)}`;
+    }
+    return `${pad(mins)}:${pad(secs)}`;
+  }
+
+  function sendCommand(type, payload = {}) {
+    return new Promise((resolve) => {
+      chrome.runtime.sendMessage({ type, ...payload }, (response) => {
+        if (chrome.runtime.lastError) {
+          resolve(null);
+          return;
+        }
+        if (response?.ok && response.state) {
+          currentState = response.state;
+        }
+        resolve(response?.state || null);
+      });
+    });
+  }
+
+  function parseDurationText(rawText) {
+    if (!rawText) return null;
+    const text = rawText.replace(/\s+/g, ' ').trim().toUpperCase();
+    if (!text) return null;
+
+    if (
+      text.includes('LIVE') ||
+      text.includes('UPCOMING') ||
+      text.includes('PREMIERE') ||
+      text.includes('STREAMING')
+    ) {
+      return { kind: 'live' };
+    }
+
+    const match = text.match(/\b(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\b/);
+    if (match) {
+      const hours = match[1] ? parseInt(match[1], 10) : 0;
+      const minutes = parseInt(match[2], 10);
+      const seconds = parseInt(match[3], 10);
+      return {
+        kind: 'video',
+        seconds: hours * 3600 + minutes * 60 + seconds
+      };
+    }
+
+    if (text === 'SHORTS') {
+      return { kind: 'shorts', seconds: 60 };
+    }
+
+    return null;
+  }
+
+  function extractCardDuration(card) {
+    for (const selector of DURATION_SELECTORS) {
+      const nodes = card.querySelectorAll(selector);
+      for (const node of nodes) {
+        const parsed = parseDurationText(node.textContent);
+        if (parsed) return parsed;
+      }
+    }
+
+    const tag = card.tagName.toLowerCase();
+    if (tag === 'ytd-reel-item-renderer' || tag === 'ytm-shorts-lockup-view-model') {
+      return { kind: 'shorts', seconds: 60 };
+    }
+
+    return null;
+  }
+
+  function getTargetCardElement(node) {
+    const richItem = node.closest('ytd-rich-item-renderer');
+    return richItem || node;
+  }
+
+  function isFilteringActive(state) {
+    if (!state || !state.settings?.filterFeed) return false;
+    return state.status === 'running' || state.status === 'paused' || state.status === 'expired';
+  }
+
+  function filterFeed() {
+    if (!currentState) return;
+    lastFilterAt = Date.now();
+
+    const active = isFilteringActive(currentState);
+    const remaining = currentState.remainingSeconds;
+    const hideLive = Boolean(currentState.settings?.hideLive);
+
+    const seenTargets = new Set();
+    let nextHiddenCount = 0;
+
+    const cards = document.querySelectorAll(VIDEO_CARD_SELECTORS.join(','));
+    for (const card of cards) {
+      const target = getTargetCardElement(card);
+      if (seenTargets.has(target)) continue;
+      seenTargets.add(target);
+
+      if (!active) {
+        target.classList.remove('clockwise-hidden-video');
+        continue;
+      }
+
+      if (currentState.status === 'expired' || remaining <= 0) {
+        target.classList.add('clockwise-hidden-video');
+        nextHiddenCount++;
+        continue;
+      }
+
+      const info = extractCardDuration(target);
+      if (!info) {
+        // Duration badge hasn't rendered yet; leave visible until next pass.
+        target.classList.remove('clockwise-hidden-video');
+        continue;
+      }
+
+      let shouldHide = false;
+      if (info.kind === 'live') {
+        shouldHide = hideLive;
+      } else if (typeof info.seconds === 'number') {
+        shouldHide = info.seconds > remaining;
+      }
+
+      if (shouldHide) {
+        target.classList.add('clockwise-hidden-video');
+        nextHiddenCount++;
+      } else {
+        target.classList.remove('clockwise-hidden-video');
+      }
+    }
+
+    hiddenCount = nextHiddenCount;
+    updatePill();
+  }
+
+  function scheduleFilter(immediate = false) {
+    if (immediate) {
+      filterScheduled = false;
+      filterFeed();
+      return;
+    }
+    if (filterScheduled) return;
+    filterScheduled = true;
+    requestAnimationFrame(() => {
+      filterScheduled = false;
+      filterFeed();
+    });
+  }
+
+  function getActiveVideo() {
+    return (
+      document.querySelector('video.html5-main-video') ||
+      document.querySelector('video')
+    );
+  }
+
+  function isWatchPage() {
+    return (
+      location.pathname === '/watch' ||
+      location.pathname.startsWith('/shorts/')
+    );
+  }
+
+  function removeOverlay() {
+    const existing = document.getElementById('clockwise-overlay');
+    if (existing) existing.remove();
+  }
+
+  function showOverlay({ badge, title, description, showHomeButton }) {
+    let overlay = document.getElementById('clockwise-overlay');
+    if (!overlay) {
+      overlay = document.createElement('div');
+      overlay.id = 'clockwise-overlay';
+      overlay.innerHTML = `
+        <div class="clockwise-overlay-card">
+          <div class="clockwise-overlay-badge"></div>
+          <h2 class="clockwise-overlay-title"></h2>
+          <p class="clockwise-overlay-desc"></p>
+          <div class="clockwise-overlay-actions"></div>
+        </div>
+      `;
+      document.body.appendChild(overlay);
+    }
+
+    overlay.querySelector('.clockwise-overlay-badge').textContent = badge;
+    overlay.querySelector('.clockwise-overlay-title').textContent = title;
+    overlay.querySelector('.clockwise-overlay-desc').textContent = description;
+
+    const actions = overlay.querySelector('.clockwise-overlay-actions');
+    actions.innerHTML = '';
+
+    if (showHomeButton) {
+      const homeBtn = document.createElement('button');
+      homeBtn.className = 'clockwise-overlay-btn clockwise-overlay-btn--primary';
+      homeBtn.textContent = 'Back to Feed';
+      homeBtn.addEventListener('click', () => {
+        removeOverlay();
+        window.location.href = 'https://www.youtube.com/';
+      });
+      actions.appendChild(homeBtn);
+    }
+
+    const addFiveBtn = document.createElement('button');
+    addFiveBtn.className = 'clockwise-overlay-btn';
+    addFiveBtn.textContent = '+5 min';
+    addFiveBtn.addEventListener('click', async () => {
+      overlayDismissedForUrl = null;
+      await sendCommand('ADD_TIME', { minutes: 5 });
+      removeOverlay();
+    });
+    actions.appendChild(addFiveBtn);
+
+    const resetBtn = document.createElement('button');
+    resetBtn.className = 'clockwise-overlay-btn';
+    resetBtn.textContent = 'Reset Timer';
+    resetBtn.addEventListener('click', async () => {
+      overlayDismissedForUrl = null;
+      await sendCommand('RESET_TIMER');
+      removeOverlay();
+    });
+    actions.appendChild(resetBtn);
+  }
+
+  function enforceWatchGuard() {
+    if (!currentState) return;
+
+    if (!isWatchPage()) {
+      removeOverlay();
+      return;
+    }
+
+    const video = getActiveVideo();
+    if (!video) return;
+
+    if (currentState.status === 'expired') {
+      if (!video.paused) {
+        video.pause();
+      }
+      showOverlay({
+        badge: 'Time Expired',
+        title: "Time's up for this session",
+        description:
+          'Your YouTube watch timer reached 00:00. Reset your timer or add a few minutes to keep watching.',
+        showHomeButton: false
+      });
+      return;
+    }
+
+    const isActiveTimer =
+      currentState.status === 'running' || currentState.status === 'paused';
+
+    if (
+      isActiveTimer &&
+      currentState.settings?.blockOversizedVideo &&
+      Number.isFinite(video.duration) &&
+      video.duration > 0
+    ) {
+      const remainingVideoSeconds = Math.max(0, video.duration - video.currentTime);
+      if (
+        remainingVideoSeconds > currentState.remainingSeconds + 2 &&
+        overlayDismissedForUrl !== location.href
+      ) {
+        if (!video.paused) {
+          video.pause();
+        }
+        showOverlay({
+          badge: 'Video Too Long',
+          title: 'Video exceeds remaining time',
+          description: `This video has ${formatTime(remainingVideoSeconds)} left, but you only have ${formatTime(currentState.remainingSeconds)} remaining. Pick a shorter video from your feed.`,
+          showHomeButton: true
+        });
+        return;
+      }
+    }
+
+    removeOverlay();
+  }
+
+  function ensurePill() {
+    let pill = document.getElementById('clockwise-pill');
+    if (pill) return pill;
+
+    pill = document.createElement('div');
+    pill.id = 'clockwise-pill';
+    pill.innerHTML = `
+      <span class="clockwise-pill-dot"></span>
+      <span class="clockwise-pill-time">30:00</span>
+      <span class="clockwise-pill-meta">Ready</span>
+      <button class="clockwise-pill-btn clockwise-pill-btn--primary" data-action="toggle">Start</button>
+      <button class="clockwise-pill-btn" data-action="reset">Reset</button>
+    `;
+
+    pill.querySelector('[data-action="toggle"]').addEventListener('click', async () => {
+      if (!currentState) return;
+      if (currentState.status === 'running') {
+        await sendCommand('PAUSE_TIMER');
+      } else if (currentState.status === 'paused') {
+        await sendCommand('RESUME_TIMER');
+      } else {
+        await sendCommand('START_TIMER');
+      }
+    });
+
+    pill.querySelector('[data-action="reset"]').addEventListener('click', async () => {
+      overlayDismissedForUrl = null;
+      await sendCommand('RESET_TIMER');
+    });
+
+    document.body.appendChild(pill);
+    return pill;
+  }
+
+  function updatePill() {
+    if (!currentState || !document.body) return;
+    const pill = ensurePill();
+    pill.dataset.status = currentState.status;
+
+    const timeEl = pill.querySelector('.clockwise-pill-time');
+    const metaEl = pill.querySelector('.clockwise-pill-meta');
+    const toggleBtn = pill.querySelector('[data-action="toggle"]');
+
+    timeEl.textContent = formatTime(currentState.remainingSeconds);
+
+    if (currentState.status === 'running') {
+      metaEl.textContent = currentState.settings?.filterFeed
+        ? `${hiddenCount} hidden`
+        : 'Running';
+      toggleBtn.textContent = 'Pause';
+      toggleBtn.classList.remove('clockwise-pill-btn--primary');
+    } else if (currentState.status === 'paused') {
+      metaEl.textContent = currentState.settings?.filterFeed
+        ? `Paused · ${hiddenCount} hidden`
+        : 'Paused';
+      toggleBtn.textContent = 'Resume';
+      toggleBtn.classList.add('clockwise-pill-btn--primary');
+    } else if (currentState.status === 'expired') {
+      metaEl.textContent = "Time's up";
+      toggleBtn.textContent = 'Restart';
+      toggleBtn.classList.add('clockwise-pill-btn--primary');
+    } else {
+      metaEl.textContent = 'Ready';
+      toggleBtn.textContent = 'Start';
+      toggleBtn.classList.add('clockwise-pill-btn--primary');
+    }
+  }
+
+  function handleStateUpdate(nextState, forceFilter = false) {
+    const prevStatus = currentState?.status;
+    currentState = nextState;
+
+    updatePill();
+    enforceWatchGuard();
+
+    const now = Date.now();
+    if (
+      forceFilter ||
+      prevStatus !== nextState.status ||
+      now - lastFilterAt >= 3000
+    ) {
+      scheduleFilter(true);
+    }
+  }
+
+  function setupObservers() {
+    const observer = new MutationObserver(() => {
+      scheduleFilter(false);
+    });
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true
+    });
+
+    window.addEventListener('yt-navigate-finish', () => {
+      overlayDismissedForUrl = null;
+      scheduleFilter(true);
+      enforceWatchGuard();
+    });
+
+    document.addEventListener(
+      'play',
+      (event) => {
+        if (event.target instanceof HTMLVideoElement) {
+          enforceWatchGuard();
+        }
+      },
+      true
+    );
+
+    setInterval(async () => {
+      if (!currentState) return;
+      if (
+        currentState.status === 'running' &&
+        currentState.settings?.countOnlyWhilePlaying
+      ) {
+        const video = getActiveVideo();
+        if (video && !video.paused && !video.ended && video.readyState >= 2) {
+          await sendCommand('HEARTBEAT_PLAYING');
+        }
+      }
+      enforceWatchGuard();
+    }, 1000);
+  }
+
+  chrome.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName !== 'local' || !changes[STORAGE_KEY]) return;
+    const nextState = changes[STORAGE_KEY].newValue;
+    if (nextState) {
+      handleStateUpdate(nextState, false);
+    }
+  });
+
+  async function init() {
+    const state = await sendCommand('GET_STATE');
+    if (state) {
+      handleStateUpdate(state, true);
+    }
+    setupObservers();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init, { once: true });
+  } else {
+    init();
+  }
+})();

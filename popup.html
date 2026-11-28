@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Clockwise YouTube</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="header">
+        <div class="brand">
+          <span class="brand-dot"></span>
+          <h1>Clockwise YouTube</h1>
+        </div>
+        <span id="statusBadge" class="status-badge">Ready</span>
+      </header>
+
+      <section class="timer-card">
+        <div id="timeDisplay" class="time-display">30:00</div>
+        <div class="progress-track">
+          <div id="progressBar" class="progress-bar"></div>
+        </div>
+        <div class="timer-actions">
+          <button id="primaryBtn" class="btn btn-primary">Start</button>
+          <button id="addFiveBtn" class="btn btn-secondary">+5m</button>
+          <button id="resetBtn" class="btn btn-secondary">Reset</button>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-label">Set Time Limit</div>
+        <div class="presets">
+          <button class="preset-btn" data-minutes="10">10m</button>
+          <button class="preset-btn" data-minutes="15">15m</button>
+          <button class="preset-btn" data-minutes="30">30m</button>
+          <button class="preset-btn" data-minutes="45">45m</button>
+          <button class="preset-btn" data-minutes="60">60m</button>
+        </div>
+        <form id="customForm" class="custom-form">
+          <input
+            id="customMinutes"
+            type="number"
+            min="1"
+            max="600"
+            step="1"
+            placeholder="Custom mins"
+          />
+          <button type="submit" class="btn btn-secondary">Set</button>
+        </form>
+      </section>
+
+      <section class="section settings">
+        <div class="section-label">Behavior</div>
+        <label class="toggle">
+          <span>Filter feed to fit remaining time</span>
+          <input id="filterFeed" type="checkbox" />
+        </label>
+        <label class="toggle">
+          <span>Hide live &amp; upcoming streams</span>
+          <input id="hideLive" type="checkbox" />
+        </label>
+        <label class="toggle">
+          <span>Block videos longer than time left</span>
+          <input id="blockOversizedVideo" type="checkbox" />
+        </label>
+        <label class="toggle">
+          <span>Only count down while video plays</span>
+          <input id="countOnlyWhilePlaying" type="checkbox" />
+        </label>
+      </section>
+    </div>
+    <script src="popup.js"></script>
+  </body>
+</html>

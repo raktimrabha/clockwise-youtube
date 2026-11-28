@@ -1,16 +1,22 @@
 {
-    "manifest_version": 3,
-    "name" : "BobRossExtensionTest",
-    "version": "1.0.0",
-    "content_scripts": [
-        {
-            "matches": ["https://www.youtube.com/*"],
-            "js": ["content.js"]
-        }
-    ]
-    
-
-
-
-
+  "manifest_version": 3,
+  "name": "Clockwise YouTube",
+  "version": "1.0.0",
+  "description": "Set a watch timer for YouTube and filter your feed to only show videos that fit within your remaining time.",
+  "permissions": ["storage", "alarms"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Clockwise YouTube"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.youtube.com/*"],
+      "css": ["styles.css"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
 }

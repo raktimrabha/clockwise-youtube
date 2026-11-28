@@ -13,11 +13,24 @@
   ];
 
   const DURATION_SELECTORS = [
+    'yt-thumbnail-overlay-badge-view-model .ytBadgeShapeText',
+    'yt-thumbnail-badge-view-model .ytBadgeShapeText',
+    'yt-thumbnail-view-model badge-shape .ytBadgeShapeText',
+    'badge-shape .ytBadgeShapeText',
+    '.ytBadgeShapeText',
+    'badge-shape',
     'ytd-thumbnail-overlay-time-status-renderer #text',
     'ytd-thumbnail-overlay-time-status-renderer span.ytd-thumbnail-overlay-time-status-renderer',
     'badge-shape .badge-shape-wiz__text',
     '.yt-badge-shape__text',
     'span.ytd-thumbnail-overlay-time-status-renderer'
+  ];
+
+  const TITLE_ARIA_SELECTORS = [
+    'a.ytLockupMetadataViewModelTitle[aria-label]',
+    'a#video-title-link[aria-label]',
+    'a#video-title[aria-label]',
+    'ytd-thumbnail-overlay-time-status-renderer[aria-label]'
   ];
 
   let currentState = null;
@@ -68,9 +81,6 @@
             resolve(null);
             return;
           }
-          if (response?.ok && response.state) {
-            currentState = response.state;
-          }
           resolve(response?.state || null);
         });
       } catch {
@@ -85,12 +95,7 @@
     const text = rawText.replace(/\s+/g, ' ').trim().toUpperCase();
     if (!text) return null;
 
-    if (
-      text.includes('LIVE') ||
-      text.includes('UPCOMING') ||
-      text.includes('PREMIERE') ||
-      text.includes('STREAMING')
-    ) {
+    if (/\b(LIVE|UPCOMING|PREMIERE|STREAMING)\b/.test(text)) {
       return { kind: 'live' };
     }
 
@@ -112,6 +117,27 @@
     return null;
   }
 
+  function parseAriaDuration(ariaLabel) {
+    if (!ariaLabel) return null;
+    const text = ariaLabel.replace(/\s+/g, ' ').trim();
+    if (!text) return null;
+
+    const match = text.match(
+      /(?:(\d+)\s+hours?)?(?:,?\s*(\d+)\s+minutes?)?(?:,?\s*(\d+)\s+seconds?)?\s*$/i
+    );
+    if (match && (match[1] || match[2] || match[3])) {
+      const hours = match[1] ? parseInt(match[1], 10) : 0;
+      const minutes = match[2] ? parseInt(match[2], 10) : 0;
+      const seconds = match[3] ? parseInt(match[3], 10) : 0;
+      const total = hours * 3600 + minutes * 60 + seconds;
+      if (total > 0) {
+        return { kind: 'video', seconds: total };
+      }
+    }
+
+    return null;
+  }
+
   function extractCardDuration(card) {
     for (const selector of DURATION_SELECTORS) {
       const nodes = card.querySelectorAll(selector);
@@ -119,6 +145,17 @@
         const parsed = parseDurationText(node.textContent);
         if (parsed) return parsed;
       }
+    }
+
+    for (const selector of TITLE_ARIA_SELECTORS) {
+      const node = card.querySelector(selector);
+      if (!node) continue;
+      const parsed = parseAriaDuration(node.getAttribute('aria-label'));
+      if (parsed) return parsed;
+    }
+
+    if (card.querySelector('[aria-label*="watch live" i]')) {
+      return { kind: 'live' };
     }
 
     const tag = card.tagName.toLowerCase();
@@ -476,17 +513,29 @@
   }
 
   function handleStateUpdate(nextState, forceFilter = false) {
-    const prevStatus = currentState?.status;
+    const prev = currentState;
     currentState = nextState;
 
     updatePill();
     syncHomeBanner();
     enforceWatchGuard();
 
+    const settingsChanged =
+      !prev ||
+      prev.enabled !== nextState.enabled ||
+      prev.settings?.filterFeed !== nextState.settings?.filterFeed ||
+      prev.settings?.hideLive !== nextState.settings?.hideLive;
+    const durationJumped =
+      !prev ||
+      prev.totalSeconds !== nextState.totalSeconds ||
+      Math.abs((prev.remainingSeconds ?? 0) - nextState.remainingSeconds) > 2;
+
     const now = Date.now();
     if (
       forceFilter ||
-      prevStatus !== nextState.status ||
+      settingsChanged ||
+      durationJumped ||
+      prev?.status !== nextState.status ||
       now - lastFilterAt >= 3000
     ) {
       scheduleFilter(true);

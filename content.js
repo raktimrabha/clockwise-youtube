@@ -228,6 +228,7 @@
 
     hiddenCount = nextHiddenCount;
     updatePill();
+    syncLogoBadge();
     syncHomeBanner();
   }
 
@@ -261,6 +262,67 @@
       location.pathname === '/watch' ||
       location.pathname.startsWith('/shorts/')
     );
+  }
+
+  function isFullscreen() {
+    return Boolean(
+      document.fullscreenElement ||
+        document.webkitFullscreenElement ||
+        document.querySelector('ytd-watch-flexy[fullscreen], ytd-app[fullscreen]')
+    );
+  }
+
+  function exitFullscreenIfActive() {
+    if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+      document.exitFullscreen().catch(() => {});
+    }
+  }
+
+  function removeLogoBadge() {
+    const existing = document.getElementById('clockwise-logo-badge');
+    if (existing) existing.remove();
+  }
+
+  function syncLogoBadge() {
+    if (!currentState || !currentState.enabled) {
+      removeLogoBadge();
+      return;
+    }
+
+    const logoRenderer =
+      document.querySelector('ytd-masthead ytd-topbar-logo-renderer') ||
+      document.querySelector('#masthead ytd-topbar-logo-renderer');
+    if (!logoRenderer || !logoRenderer.parentElement) return;
+
+    let badge = document.getElementById('clockwise-logo-badge');
+    if (!badge) {
+      badge = document.createElement('div');
+      badge.id = 'clockwise-logo-badge';
+      badge.innerHTML = `
+        <span class="clockwise-logo-badge-dot"></span>
+        <span class="clockwise-logo-badge-label">Clockwise</span>
+      `;
+    }
+
+    badge.dataset.status = currentState.status;
+    const labelEl = badge.querySelector('.clockwise-logo-badge-label');
+    if (currentState.status === 'paused') {
+      labelEl.textContent = 'Clockwise · Paused';
+      badge.title = `Clockwise paused (${formatTime(currentState.remainingSeconds)} left)`;
+    } else if (currentState.status === 'expired') {
+      labelEl.textContent = 'Clockwise · Ended';
+      badge.title = 'Clockwise timer ended';
+    } else if (currentState.status === 'running') {
+      labelEl.textContent = 'Clockwise';
+      badge.title = `Clockwise active (${formatTime(currentState.remainingSeconds)} left)`;
+    } else {
+      labelEl.textContent = 'Clockwise';
+      badge.title = `Clockwise enabled (${formatTime(currentState.remainingSeconds)} set)`;
+    }
+
+    if (badge.previousElementSibling !== logoRenderer) {
+      logoRenderer.insertAdjacentElement('afterend', badge);
+    }
   }
 
   function removeHomeBanner() {
@@ -395,6 +457,7 @@
       if (!video.paused) {
         video.pause();
       }
+      exitFullscreenIfActive();
       showOverlay({
         badge: 'Time Expired',
         title: "Time's up for this session",
@@ -422,6 +485,7 @@
         if (!video.paused) {
           video.pause();
         }
+        exitFullscreenIfActive();
         showOverlay({
           badge: 'Video Too Long',
           title: 'Video exceeds remaining time',
@@ -482,6 +546,7 @@
     }
     const pill = ensurePill();
     pill.dataset.status = currentState.status;
+    pill.classList.toggle('clockwise-fullscreen-hidden', isFullscreen());
 
     const timeEl = pill.querySelector('.clockwise-pill-time');
     const metaEl = pill.querySelector('.clockwise-pill-meta');
@@ -517,6 +582,7 @@
     currentState = nextState;
 
     updatePill();
+    syncLogoBadge();
     syncHomeBanner();
     enforceWatchGuard();
 
@@ -562,9 +628,17 @@
       }
       overlayDismissedForUrl = null;
       scheduleFilter(true);
+      syncLogoBadge();
       syncHomeBanner();
       enforceWatchGuard();
     });
+
+    const onFullscreenChange = () => {
+      if (!isContextValid()) return;
+      updatePill();
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', onFullscreenChange);
 
     document.addEventListener(
       'play',

@@ -4,7 +4,7 @@
   <p><strong>Set a watch timer for YouTube — and only see videos you actually have time to finish.</strong></p>
   <p>
     <img src="https://img.shields.io/badge/Manifest-V3-7d9c8d?style=flat-square" alt="Manifest V3" />
-    <img src="https://img.shields.io/badge/Version-1.1.0-2a2d32?style=flat-square" alt="Version 1.1.0" />
+    <img src="https://img.shields.io/badge/Version-1.2.0-2a2d32?style=flat-square" alt="Version 1.2.0" />
     <img src="https://img.shields.io/badge/Chrome%20Web%20Store-Coming%20Soon-b89c6b?style=flat-square" alt="Chrome Web Store Coming Soon" />
   </p>
 </div>

@@ -40,6 +40,7 @@
   let overlayDismissedForUrl = null;
   let heartbeatIntervalId = null;
   let domObserver = null;
+  let pillMenuOpen = false;
 
   function isContextValid() {
     return Boolean(typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.id);
@@ -499,6 +500,18 @@
     removeOverlay();
   }
 
+  function setPillMenuOpen(nextOpen) {
+    pillMenuOpen = Boolean(nextOpen);
+    const pill = document.getElementById('clockwise-pill');
+    if (pill) {
+      pill.classList.toggle('is-menu-open', pillMenuOpen);
+      const menu = pill.querySelector('.clockwise-pill-menu');
+      if (menu) {
+        menu.hidden = !pillMenuOpen;
+      }
+    }
+  }
+
   function ensurePill() {
     let pill = document.getElementById('clockwise-pill');
     if (pill) return pill;
@@ -506,14 +519,79 @@
     pill = document.createElement('div');
     pill.id = 'clockwise-pill';
     pill.innerHTML = `
-      <span class="clockwise-pill-dot"></span>
-      <span class="clockwise-pill-time">30:00</span>
-      <span class="clockwise-pill-meta">Ready</span>
-      <button class="clockwise-pill-btn clockwise-pill-btn--primary" data-action="toggle">Start</button>
-      <button class="clockwise-pill-btn" data-action="reset">Reset</button>
+      <div class="clockwise-pill-menu" hidden>
+        <div class="clockwise-menu-header">
+          <span class="clockwise-menu-title">Clockwise Settings</span>
+          <div class="clockwise-menu-header-actions">
+            <button type="button" class="clockwise-pill-btn" data-menu-action="add5">+5m</button>
+            <button type="button" class="clockwise-pill-btn" data-menu-action="disable">Turn Off</button>
+          </div>
+        </div>
+
+        <div class="clockwise-menu-section">
+          <div class="clockwise-menu-label">Time Limit</div>
+          <div class="clockwise-menu-presets">
+            <button type="button" class="clockwise-preset-chip" data-minutes="10">10m</button>
+            <button type="button" class="clockwise-preset-chip" data-minutes="15">15m</button>
+            <button type="button" class="clockwise-preset-chip" data-minutes="30">30m</button>
+            <button type="button" class="clockwise-preset-chip" data-minutes="45">45m</button>
+            <button type="button" class="clockwise-preset-chip" data-minutes="60">60m</button>
+          </div>
+          <form class="clockwise-menu-custom">
+            <input
+              type="number"
+              min="1"
+              max="600"
+              step="1"
+              placeholder="Custom mins"
+              class="clockwise-menu-input"
+            />
+            <button type="submit" class="clockwise-pill-btn clockwise-pill-btn--primary">Set</button>
+          </form>
+        </div>
+
+        <div class="clockwise-menu-section clockwise-menu-toggles">
+          <div class="clockwise-menu-label">Behavior</div>
+          <label class="clockwise-menu-toggle">
+            <span>Filter feed to fit remaining time</span>
+            <input type="checkbox" data-setting="filterFeed" />
+          </label>
+          <label class="clockwise-menu-toggle">
+            <span>Hide live &amp; upcoming streams</span>
+            <input type="checkbox" data-setting="hideLive" />
+          </label>
+          <label class="clockwise-menu-toggle">
+            <span>Block videos longer than time left</span>
+            <input type="checkbox" data-setting="blockOversizedVideo" />
+          </label>
+          <label class="clockwise-menu-toggle">
+            <span>Only count down while video plays</span>
+            <input type="checkbox" data-setting="countOnlyWhilePlaying" />
+          </label>
+        </div>
+      </div>
+
+      <div class="clockwise-pill-bar" title="Click to open settings">
+        <div class="clockwise-pill-info">
+          <span class="clockwise-pill-dot"></span>
+          <span class="clockwise-pill-time">30:00</span>
+          <span class="clockwise-pill-meta">Ready</span>
+        </div>
+        <div class="clockwise-pill-actions">
+          <button type="button" class="clockwise-pill-btn clockwise-pill-btn--primary" data-action="toggle">Start</button>
+          <button type="button" class="clockwise-pill-btn" data-action="reset">Reset</button>
+        </div>
+      </div>
     `;
 
-    pill.querySelector('[data-action="toggle"]').addEventListener('click', async () => {
+    const bar = pill.querySelector('.clockwise-pill-bar');
+    bar.addEventListener('click', (event) => {
+      if (event.target.closest('button')) return;
+      setPillMenuOpen(!pillMenuOpen);
+    });
+
+    pill.querySelector('[data-action="toggle"]').addEventListener('click', async (event) => {
+      event.stopPropagation();
       if (!currentState) return;
       if (currentState.status === 'running') {
         await sendCommand('PAUSE_TIMER');
@@ -524,16 +602,65 @@
       }
     });
 
-    pill.querySelector('[data-action="reset"]').addEventListener('click', async () => {
+    pill.querySelector('[data-action="reset"]').addEventListener('click', async (event) => {
+      event.stopPropagation();
       overlayDismissedForUrl = null;
       await sendCommand('RESET_TIMER');
     });
+
+    pill.querySelector('[data-menu-action="add5"]').addEventListener('click', async () => {
+      overlayDismissedForUrl = null;
+      await sendCommand('ADD_TIME', { minutes: 5 });
+    });
+
+    pill.querySelector('[data-menu-action="disable"]').addEventListener('click', async () => {
+      setPillMenuOpen(false);
+      await sendCommand('SET_ENABLED', { enabled: false });
+    });
+
+    for (const chip of pill.querySelectorAll('.clockwise-preset-chip')) {
+      chip.addEventListener('click', async () => {
+        const minutes = Number(chip.dataset.minutes);
+        overlayDismissedForUrl = null;
+        await sendCommand('SET_DURATION', { minutes, autoStart: true });
+      });
+    }
+
+    const customForm = pill.querySelector('.clockwise-menu-custom');
+    const customInput = pill.querySelector('.clockwise-menu-input');
+    for (const evtName of ['keydown', 'keyup', 'keypress']) {
+      customInput.addEventListener(evtName, (event) => {
+        event.stopPropagation();
+        if (evtName === 'keydown' && event.key === 'Escape') {
+          setPillMenuOpen(false);
+        }
+      });
+    }
+
+    customForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const minutes = Number(customInput.value);
+      if (!Number.isFinite(minutes) || minutes <= 0) return;
+      overlayDismissedForUrl = null;
+      await sendCommand('SET_DURATION', { minutes, autoStart: true });
+      customInput.value = '';
+    });
+
+    for (const checkbox of pill.querySelectorAll('input[data-setting]')) {
+      checkbox.addEventListener('change', async () => {
+        const key = checkbox.dataset.setting;
+        await sendCommand('UPDATE_SETTINGS', {
+          settings: { [key]: checkbox.checked }
+        });
+      });
+    }
 
     document.body.appendChild(pill);
     return pill;
   }
 
   function removePill() {
+    pillMenuOpen = false;
     const pill = document.getElementById('clockwise-pill');
     if (pill) pill.remove();
   }
@@ -546,7 +673,12 @@
     }
     const pill = ensurePill();
     pill.dataset.status = currentState.status;
-    pill.classList.toggle('clockwise-fullscreen-hidden', isFullscreen());
+
+    const fullscreen = isFullscreen();
+    if (fullscreen && pillMenuOpen) {
+      setPillMenuOpen(false);
+    }
+    pill.classList.toggle('clockwise-fullscreen-hidden', fullscreen);
 
     const timeEl = pill.querySelector('.clockwise-pill-time');
     const metaEl = pill.querySelector('.clockwise-pill-meta');
@@ -574,6 +706,16 @@
       metaEl.textContent = 'Ready';
       toggleBtn.textContent = 'Start';
       toggleBtn.classList.add('clockwise-pill-btn--primary');
+    }
+
+    const totalMins = Math.round(currentState.totalSeconds / 60);
+    for (const chip of pill.querySelectorAll('.clockwise-preset-chip')) {
+      chip.classList.toggle('is-active', Number(chip.dataset.minutes) === totalMins);
+    }
+
+    for (const checkbox of pill.querySelectorAll('input[data-setting]')) {
+      const key = checkbox.dataset.setting;
+      checkbox.checked = Boolean(currentState.settings?.[key]);
     }
   }
 
@@ -639,6 +781,20 @@
     };
     document.addEventListener('fullscreenchange', onFullscreenChange);
     document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+
+    document.addEventListener('click', (event) => {
+      if (!pillMenuOpen) return;
+      const pill = document.getElementById('clockwise-pill');
+      if (pill && !pill.contains(event.target)) {
+        setPillMenuOpen(false);
+      }
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (pillMenuOpen && event.key === 'Escape') {
+        setPillMenuOpen(false);
+      }
+    });
 
     document.addEventListener(
       'play',

@@ -46,8 +46,11 @@ html[dark] {
 
 .clockwise-fullscreen-hidden,
 :fullscreen #clockwise-pill,
-:-webkit-full-screen #clockwise-pill,
 ytd-app[fullscreen] ~ #clockwise-pill {
+  display: none !important;
+}
+
+:-webkit-full-screen #clockwise-pill {
   display: none !important;
 }
 

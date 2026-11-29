@@ -3,8 +3,10 @@
   <h1>Clockwise YouTube</h1>
   <p><strong>Set a watch timer for YouTube — and only see videos you actually have time to finish.</strong></p>
   <p>
+    <a href="https://github.com/raktimrabha/clockwise-youtube/releases/latest">
+      <img src="https://img.shields.io/github/v/release/raktimrabha/clockwise-youtube?style=flat-square&label=Release&color=2a2d32" alt="Latest Release" />
+    </a>
     <img src="https://img.shields.io/badge/Manifest-V3-7d9c8d?style=flat-square" alt="Manifest V3" />
-    <img src="https://img.shields.io/badge/Version-1.2.0-2a2d32?style=flat-square" alt="Version 1.2.0" />
     <img src="https://img.shields.io/badge/Chrome%20Web%20Store-Coming%20Soon-b89c6b?style=flat-square" alt="Chrome Web Store Coming Soon" />
   </p>
 </div>
@@ -17,11 +19,12 @@
 
 - **Time-Aware Feed Filtering** — Automatically hides videos on your feed whose duration exceeds your remaining timer budget.
 - **Session Countdown Timer** — Quick presets (`10m`, `15m`, `30m`, `45m`, `60m`) or any custom minute limit, plus `+5m`, Pause/Resume, and Reset controls.
+- **Interactive On-Page Overlay Menu** — Click the translucent bottom-right timer pill directly on YouTube to adjust time presets, custom minutes, or behavior toggles without leaving your tab.
 - **Watch Page Guard** — Pauses playback and alerts you when your timer hits `00:00` or if you open a video longer than the time you have left.
 - **Live Stream Filter** — Optional toggle to hide `LIVE`, `UPCOMING`, and `PREMIERE` streams that don't have a fixed length.
 - **Active Playback Mode** — Optional *"Only count down while video plays"* mode so browsing for a video doesn't eat into your timer.
-- **Unobtrusive Muted UI** — Subtle dark/light adaptive colors, a quiet status badge beside the YouTube logo when active, a centered homepage notice when your session ends, and automatic timer-pill hiding in fullscreen.
-- **Master On/Off Switch** — Instantly disable or re-enable all Clockwise features from the popup header without uninstalling the extension.
+- **Unobtrusive Muted UI** — Subtle dark/light adaptive frosted UI, a quiet status badge beside the YouTube logo when active, a centered homepage notice when your session ends, and automatic timer-pill hiding in fullscreen.
+- **Master On/Off Switch** — Instantly disable or re-enable all Clockwise features from the popup header or on-page pill menu.
 
 ---
 
@@ -34,21 +37,32 @@
 
 ---
 
-### Option 2: Download ZIP (No Git Required)
+### Option 2: Install from GitHub Releases *(Recommended)*
 
-1. Go to the [Clockwise YouTube repository](https://github.com/raktimrabha/clockwise-youtube), click **Code**, and select **Download ZIP**.
+1. Go to the [**Latest Release**](https://github.com/raktimrabha/clockwise-youtube/releases/latest) page (`v1.1.0`+) and download the attached `clockwise-youtube-*.zip` asset under **Assets**.
 2. Extract the downloaded `.zip` archive to a permanent folder on your computer.
 3. Open Chrome (or any Chromium browser such as Brave, Edge, Arc, or Vivaldi) and navigate to:
    ```text
    chrome://extensions
    ```
 4. Enable **Developer mode** using the toggle in the top-right corner.
-5. Click **Load unpacked** in the top-left corner and select the extracted `clockwise-youtube` folder.
+5. Click **Load unpacked** in the top-left corner and select the extracted folder (the one containing `manifest.json`).
 6. Pin **Clockwise YouTube** from the extensions puzzle icon in your browser toolbar.
 
 ---
 
-### Option 3: Clone via Git (For Developers)
+### Option 3: Install in Firefox (Temporary / Developer Load)
+
+1. Download and extract the latest `clockwise-youtube-*.zip` from [**Releases**](https://github.com/raktimrabha/clockwise-youtube/releases/latest) (or clone the repo).
+2. Open Firefox (`109.0`+) and navigate to:
+   ```text
+   about:debugging#/runtime/this-firefox
+   ```
+3. Click **Load Temporary Add-on...** and select the `manifest.json` file inside the extracted folder.
+
+---
+
+### Option 4: Clone via Git (For Developers)
 
 1. Clone this repository:
    ```bash
@@ -64,10 +78,10 @@
 
 ## Usage
 
-1. Open [YouTube](https://www.youtube.com/) and click the **Clockwise YouTube** icon in your toolbar (or use the floating timer pill in the bottom-right corner of YouTube).
+1. Open [YouTube](https://www.youtube.com/) and click the **Clockwise YouTube** icon in your toolbar (or click the floating timer pill in the bottom-right corner of YouTube).
 2. Choose a preset (`10m`–`60m`) or enter custom minutes and click **Start**.
 3. Browse your feed — videos longer than your remaining time are automatically hidden, and the pill shows how many items are currently filtered.
-4. Use the header toggle in the popup anytime to turn Clockwise completely **Off** or back **On**.
+4. Click the timer pill anytime to adjust settings on the fly, or use the power switch in the popup header to turn Clockwise **Off** or **On**.
 
 ---
 

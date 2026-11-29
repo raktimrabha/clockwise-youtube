@@ -1,0 +1,21 @@
+# Build & Extension Packages
+dist/
+build/
+*.zip
+*.crx
+*.pem
+
+# Dependencies
+node_modules/
+
+# Environment & Logs
+.env
+.env.*
+*.log
+
+# OS & Editor Files
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
